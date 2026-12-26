@@ -34,6 +34,22 @@ a.b{color:var(--cream)}a:focus-visible,button:focus-visible{outline:3px solid #f
 .fr h2{font-size:22px;line-height:1.1;margin-bottom:6px;font-weight:700}.fr h2+p{font-weight:400;margin:0 6px 14px;font-size:16px}
 .fr .fb{display:block;width:100%;min-height:56px;font-size:18px;margin-bottom:10px;padding:8px;text-align:center;text-decoration:none;white-space:normal}.fr .fb small{display:block;font-size:12px;margin-top:3px}.fr .fb:not(.gold){min-height:48px;font-size:14px;display:grid;place-items:center}
 .fr .fn{font:400 13px/1.45 system-ui,sans-serif;color:#C9B8FF;margin-top:12px}
+/* the flipping card, on the web page and in the app */
+.flip{position:relative;perspective:1400px}.flip[data-a]{cursor:pointer}.flip:focus-visible{outline:3px solid #1B1B2F;outline-offset:2px}
+.front,.rear{backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .5s cubic-bezier(.4,.1,.3,1)}
+.rear{position:absolute;inset:0;transform:rotateY(180deg);background:#FFF4DC;color:#1B1B2F;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 18px;overflow:hidden;text-align:center}
+.over .front{transform:rotateY(-180deg)}.over .rear{transform:none}
+.rear canvas{width:68px;height:54px;image-rendering:pixelated;flex:none}.rear .fk{color:#6B5490;font:700 13px Pixelify,system-ui;margin:0}
+.note-text{font-family:Pixelify,"PingFang TC","PingFang SC","Noto Sans CJK TC",system-ui,sans-serif;font-weight:700;line-height:1.3;margin:auto 0!important;overflow-wrap:anywhere;max-height:75%;overflow:hidden}
+.note-text:focus{outline:none}
+.nb{background:#D9C2FF!important;color:#1B1B2F!important;display:flex;gap:12px;align-items:center;justify-content:center;font-size:17px}.env{flex:none;animation:env .5s steps(2) 1s 3}.nb.seen .env{animation:none}
+@keyframes env{50%{transform:translateY(-4px)}}
+.fr .nb{margin:8px 10px 0;width:calc(100% - 20px);height:52px}
+.peek .front{animation:peek 2.6s .7s cubic-bezier(.4,.1,.3,1)}
+@keyframes peek{0%,100%{transform:none}22%,40%{transform:rotateY(-52deg)}62%{transform:none}72%{transform:rotateY(-14deg)}82%{transform:none}}
+.fc .flip{margin-top:-14px;padding-top:0}.fc .front{padding-top:14px}
+@media(prefers-reduced-motion:reduce){.front,.rear{transition:none}.env,.peek .front{animation:none}}
+.flip[data-a]{background:#B9A2FF}.fc .front{background:#FFF4DC}
 
 .fp{color:var(--ink)}.foot{text-align:center;font:13px system-ui,sans-serif;padding:0 0 28px}.foot a{color:#C9B8FF;display:inline-block;padding:12px}
 </style></head><body><main id="page"></main><p class="foot"><a href="/coo-keys/#privacy">Privacy</a></p>
@@ -83,15 +99,22 @@ const cap=s=>s[0]+s.slice(1).toLowerCase(),title=r=>`${MOODS[r.mood]} ${cap(P(r.
 // ---------- recipe <-> code. A full beat (4 pigeons, 32 notes) is 53 bytes.
 const SITE='https://chia630.github.io/coo-keys/r/#';
 const crc=b=>{let c=0xFFFF;for(const x of b){c^=x<<8;for(let i=0;i<8;i++)c=(c&0x8000?c<<1^0x1021:c<<1)&0xFFFF}return c};
+// ---------- a note from the sender, after a dot: UTF-8 and its checksum. Plain text, always.
+const NOTE_LETTERS=80,NOTE_BYTES=240,letters=s=>self.Intl&&Intl.Segmenter?[...new Intl.Segmenter().segment(s)].map(x=>x.segment):[...s];
+const b64=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,''),unb64=s=>[...atob(s.replace(/-/g,'+').replace(/_/g,'/'))].map(x=>x.charCodeAt(0));
+// Control letters and those that turn text around are dropped, and new lines become spaces.
+function tidyNote(s){s=s.replace(/\s+/g,' ').replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g,'').trim();let out='',n=0;for(const l of letters(s).slice(0,NOTE_LETTERS)){n+=new TextEncoder().encode(l).length;if(n>NOTE_BYTES)break;out+=l}return out.trim()}
+function packNote(s){s=tidyNote(s||'');if(!s)return '';const b=[...new TextEncoder().encode(s)],c=crc(b);return '.'+b64([...b,c>>8,c&255])}
+function readNote(s){try{const b=unb64(s),c=b.splice(-2);if(!b.length||crc(b)!==c[0]*256+c[1])return '';return tidyNote(new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(b)))}catch{return ''}}
 function pack(r){let bits='';const w=(v,n)=>bits+=v.toString(2).padStart(n,'0');
  w(1,4);w(r.bpm-60,7);w(r.mood,4);w(r.dish,4);w(PIGEONS.indexOf(P(r.lead)),4);w(r.tracks.length-1,2);
  for(const t of r.tracks){w(PIGEONS.indexOf(P(t.id)),4);w(t.mute?1:0,1);w(t.oct,3);t.steps.forEach(s=>w(s?1:0,1));
   t.steps.forEach(s=>{if(s){w(isDrum(t)?HITS.indexOf(s.n):s.n-t.oct*12,6);w(Math.min(15,Math.round(s.v/127*15)),4)}})}
  const b=[];for(let i=0;i<bits.length;i+=8)b.push(parseInt(bits.slice(i,i+8).padEnd(8,'0'),2));const c=crc(b);b.push(c>>8,c&255);
- return SITE+btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')}
-function unpack(url){try{url=url.replace('/coo-keys/#','/coo-keys/r/#');if(!url.startsWith(SITE))return null;const b=[...atob(url.slice(SITE.length).replace(/-/g,'+').replace(/_/g,'/'))].map(x=>x.charCodeAt(0)),c=b.splice(-2);
+ return SITE+b64(b)+packNote(r.note)}
+function unpack(url){try{url=url.replace('/coo-keys/#','/coo-keys/r/#');if(!url.startsWith(SITE))return null;const [code,note]=url.slice(SITE.length).split('.'),b=unb64(code),c=b.splice(-2);
  if(crc(b)!==c[0]*256+c[1])return null;const bits=b.map(x=>x.toString(2).padStart(8,'0')).join('');let i=0;const g=n=>{if(i+n>bits.length)throw 0;return parseInt(bits.slice(i,i+=n),2)};
- if(g(4)!==1)return null;const r={bpm:Math.min(160,g(7)+60),mood:g(4),dish:g(4),lead:PIGEONS[g(4)].id,tracks:[]};
+ if(g(4)!==1)return null;const r={note:note?readNote(note):'',bpm:Math.min(160,g(7)+60),mood:g(4),dish:g(4),lead:PIGEONS[g(4)].id,tracks:[]};
  for(let k=g(2)+1;k--;){const t={id:PIGEONS[g(4)].id,mute:!!g(1),oct:g(3)};if(r.tracks.some(x=>x.id===t.id))return null;const on=Array.from({length:8},()=>g(1));
   t.steps=on.map(o=>{if(!o)return null;const n=g(6),v=Math.max(1,Math.round(g(4)/15*127));return{n:isDrum(t)?HITS[n%12]:n+t.oct*12,v}});r.tracks.push(t)}
  return r.tracks.some(t=>t.id===r.lead)?r:null}catch{return null}}
@@ -170,17 +193,26 @@ function tick(){const r=run,l=cur();if(ac.state!=='running'){r.at=Math.max(r.at,
 function stop(){if(run)clearInterval(run.t);run=null;head=-1;paintHead();paintPlay()}
 
 // ---------- the web page a friend sees without the app. The real page and the test page share it.
+// The card's back. The note itself is put in by setNote, as text, never as HTML.
+const LETTER='<svg class="env" viewBox="0 0 16 12" width="32" height="24" shape-rendering="crispEdges" aria-hidden="true"><path fill="#0E0A1F" d="M0 0h16v12H0z"/><path fill="#FFF4DC" d="M1 1h14v10H1z"/><path fill="#0E0A1F" d="M1 1h1v1h1v1h1v1h1v1h1v1h1v1h2V6h1V5h1V4h1V3h1V2h1V1h1v2h-1v1h-1v1h-1v1h-1v1h-1v1H7V7H6V6H5V5H4V4H3V3H2V2H1z"/><path fill="#FF7AA8" d="M7 6h2v3H7z"/></svg>';
+const noteButton=r=>r.note?`<button class="b nb" data-a="flip" type="button">${LETTER}<span class="nl">READ THE NOTE</span></button>`:'';
+const backSide=r=>r.note?`<div class="rear" aria-hidden="true"><p class="fk">A NOTE FOR YOU</p><p class="note-text" dir="auto" tabindex="-1"></p><canvas width="90" height="72"></canvas></div>`:'';
+function setNote(root,r){const t=root.querySelector('.note-text');if(!t)return;const n=[...r.note].reduce((a,c)=>a+(c>'\u2E7F'?1.8:1),0);t.textContent=r.note;t.style.fontSize=(n<24?34:n<60?27:21)+'px';drawBird(root.querySelector('.rear canvas').getContext('2d'),r.lead,'idle',0,0,6)}
+function flipCard(root){const f=root.querySelector('.flip');if(!f)return;const on=f.classList.toggle('over');f.classList.remove('peek');f.querySelector('.rear').setAttribute('aria-hidden',!on);f.querySelector('.front').setAttribute('aria-hidden',on);
+ root.querySelectorAll('.nb').forEach(b=>{b.classList.add('seen');b.querySelector('.nl').textContent=on?'BACK TO THE BEAT':'READ THE NOTE'});if(on)f.querySelector('.note-text').focus({preventScroll:true})}
+// The card starts to turn by itself, so its back is no secret.
+function peek(root){root.querySelector('.flip[data-a]')?.classList.add('peek')}
 function friendPage(r,live){const p=P(r.lead);
- return `<div class="fr" style="--tint:${p.sheen}"><div class="fc"><p class="fk">A BEAT FOR YOU</p><h1>${title(r)}</h1>
+ return `<div class="fr" style="--tint:${p.sheen}"><div class="fc"><div class="flip"${r.note?' data-a="flip"':''}><div class="front"><p class="fk">A BEAT FOR YOU</p><h1>${title(r)}</h1>
  <div class="fw">${r.tracks.map(t=>`<canvas width="90" height="72"${t.mute?' style="opacity:.4"':''}></canvas>`).join('')}</div>
- <div class="fg">${r.tracks.map(t=>{const q=P(t.id),d=isDrum(t);return `<div class="fl"${t.mute?' style="opacity:.4"':''}><i style="background:${q.sheen}"></i><span>${q.name}<small>${q.inst}</small></span></div><div class="fs"${t.mute?' style="opacity:.4"':''}>${t.steps.map((s,k)=>`<div class="c" data-s="${k}" style="${s?'background:'+q.sheen:''}">${s?'<u></u>'.repeat(Math.min(5,pips(s.n,d))):''}</div>`).join('')}</div>`}).join('')}</div>
- <button class="b teal fp" data-a="wplay" type="button"><span class="play" aria-hidden="true"></span><span class="pl">PLAY THE BEAT</span></button></div>
+ <div class="fg">${r.tracks.map(t=>{const q=P(t.id),d=isDrum(t);return `<div class="fl"${t.mute?' style="opacity:.4"':''}><i style="background:${q.sheen}"></i><span>${q.name}<small>${q.inst}</small></span></div><div class="fs"${t.mute?' style="opacity:.4"':''}>${t.steps.map((s,k)=>`<div class="c" data-s="${k}" style="${s?'background:'+q.sheen:''}">${s?'<u></u>'.repeat(Math.min(5,pips(s.n,d))):''}</div>`).join('')}</div>`}).join('')}</div></div>${backSide(r)}</div>
+ <button class="b teal fp" data-a="wplay" type="button"><span class="play" aria-hidden="true"></span><span class="pl">PLAY THE BEAT</span></button>${noteButton(r)}</div>
  <h2>Cook it your way</h2><p>Coo-Keys is a pigeon that plays the piano. Keep this beat, change it, and send one back.</p>
  ${live?live.get:'<button class="b gold fb" data-a="wget">GET COO-KEYS<small>Free on the App Store, for iPhone</small></button>'}
  ${live?live.open:'<button class="b fb" data-a="wopen">I HAVE IT: OPEN THE BEAT</button>'}
- <p class="fn">Just installed it? Tap the link in your chat again.<br>The beat is inside the link. Nothing about you is collected.</p></div>`}
+ <p class="fn">Just installed it? Tap the link in your chat again.<br>The beat is inside the link. Nothing about you is collected.${r.note?' The note was written by whoever sent you this.':''}</p></div>`}
 function friendBirds(root,r,flap){root.querySelectorAll('.fw canvas').forEach((cv,i)=>{const t=r.tracks[i],f=flap||'idle';if(cv.dataset.f===f)return;cv.dataset.f=f;const c=cv.getContext('2d');c.clearRect(0,0,90,72);drawBird(c,t.id,f,0,0,6)})}
-function friendHead(root,r,calm){root.querySelectorAll('.c').forEach(c=>c.classList.toggle('now',+c.dataset.s===head));
+function friendHead(root,r,calm){root.querySelectorAll('.fs .c').forEach(c=>c.classList.toggle('now',+c.dataset.s===head));
  root.querySelectorAll('.fw canvas').forEach((cv,i)=>{const t=r.tracks[i],f=head>=0&&t.steps[head]&&!t.mute&&!calm?'peck':'idle';if(cv.dataset.f===f)return;cv.dataset.f=f;const c=cv.getContext('2d');c.clearRect(0,0,90,72);drawBird(c,t.id,f,0,0,6)})}
 // The one picture every link shows in a chat, because a chat app can't see which beat it is.
 function preview(cv){const w=cv.width,c=cv.getContext('2d'),k=w/600,R=(x,y,a,b,f)=>{c.fillStyle=f;c.fillRect(Math.round(x*k),Math.round(y*k),Math.round(a*k),Math.round(b*k))};R(0,0,600,314,'#231B3D');
@@ -198,7 +230,8 @@ function show(){if(run)stop();const code=location.hash.slice(1);beat=unpack(SITE
  if(!beat){root.innerHTML=`<div class="fr" style="--tint:#B9A2FF"><h2 style="margin-top:32px">This link has no recipe</h2><p>Part of it may be missing. Ask your friend to send it again.</p>${get}</div>`;return}
  document.title=title(beat)+', cooked in Coo-Keys';
  root.innerHTML=friendPage(beat,{get,open:/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>0?`<a class="b fb" href="cookeys://r/#${code}">I HAVE IT: OPEN THE BEAT</a>`:''});
- friendBirds(root,beat);paintPlay()}
+ friendBirds(root,beat);setNote(root,beat);peek(root);paintPlay()}
+root.addEventListener('click',e=>{if(e.target.closest('[data-a="flip"]'))flipCard(root)});
 root.addEventListener('click',e=>{if(!e.target.closest('[data-a="wplay"]'))return;
  // Otherwise the iPhone's silent switch mutes a web page.
  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
