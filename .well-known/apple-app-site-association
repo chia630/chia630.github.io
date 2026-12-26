@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["2X3AC7F3V6.com.chiayingho.cookeys"],
+        "components": [{ "/": "/coo-keys/r/*", "comment": "Flock recipes" }]
+      }
+    ]
+  }
+}
